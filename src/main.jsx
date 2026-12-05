@@ -1,4 +1,5 @@
 import { Experience, PasswordInput } from "./Experience";
+import SidebarNav from "./SidebarNav";
 import {
   QueueDesk,
   PaymentsReview,
@@ -74,6 +75,7 @@ import {
   Settings as ClinicSettings,
 } from "./pages";
 import "./style.css";
+import "./novo-theme.css";
 const routes = [
   [
     "queue",
@@ -503,66 +505,17 @@ function App() {
       {mobile && (
         <div className="sidebar-backdrop" onClick={() => setMobile(false)} />
       )}
-      <aside className={"sidebar " + (mobile ? "open" : "")}>
-        <div className="sidebar-brand">
-          <Brand subtitle={OWNER_PORTAL ? "OWNER CONSOLE" : "CARE TEAM"} />
-          <button
-            className="icon-btn mobile-close"
-            onClick={() => setMobile(false)}
-            aria-label="Close navigation"
-          >
-            <X />
-          </button>
-        </div>
-        <div className="clinic-switch">
-          <span className="clinic-symbol">
-            <Plus size={19} />
-          </span>
-          <div>
-            <strong>Mahaveer Poly Clinic</strong>
-            <small>{OWNER_PORTAL ? "Owner workspace" : label(user.role)}</small>
-          </div>
-          <ChevronDown size={15} />
-        </div>
-        <span className="nav-section-label">
-          {OWNER_PORTAL ? "YOUR CLINIC" : "WORKSPACE"}
-        </span>
-        <nav>
-          {allowed.map(([key, name, Icon], i) => (
-            <React.Fragment key={key}>
-              {key === "reports" && (
-                <span className="nav-section-label secondary-label">
-                  MANAGEMENT
-                </span>
-              )}
-              <button
-                className={active === key ? "active" : ""}
-                onClick={() => navigate(key)}
-              >
-                <Icon size={18} />
-                <span>{name}</span>
-                {active === key && <span className="nav-active-dot" />}
-              </button>
-            </React.Fragment>
-          ))}
-        </nav>
-        <div className="sidebar-bottom">
-          <div className="sidebar-note">
-            <ShieldCheck size={19} />
-            <span>
-              Connected records.
-              <br />
-              Thoughtful care.
-            </span>
-          </div>
-          <button onClick={() => setPassword(true)}>
-            <KeyRound size={17} /> Change password
-          </button>
-          <button onClick={logout}>
-            <LogOut size={17} /> Sign out
-          </button>
-        </div>
-      </aside>
+      <SidebarNav
+        allowed={allowed}
+        active={active}
+        user={user}
+        isOwner={OWNER_PORTAL}
+        mobile={mobile}
+        onClose={() => setMobile(false)}
+        navigate={navigate}
+        onPassword={() => setPassword(true)}
+        onLogout={logout}
+      />
       <div className="workspace">
         <header className="topbar">
           <div>
