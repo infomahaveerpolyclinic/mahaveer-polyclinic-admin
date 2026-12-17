@@ -997,7 +997,10 @@ export function Labs({ user, catalog, version, refresh, notify, openInvoice }) {
     ["owner", "lab", "lab_manager"].includes(user.role);
   const inventoryAllowed = hasLabInventory(user);
   const inventoryOpen = tab === "inventory" && inventoryAllowed;
-  function changeLabTab(next) { setInventoryPanel(null); switchTab(next); }
+  function changeLabTab(next) {
+    setInventoryPanel(null);
+    switchTab(next);
+  }
   const matches = (data || []).filter(
     (r) =>
       (!mode || r.collection_mode === mode) &&
@@ -1019,8 +1022,11 @@ export function Labs({ user, catalog, version, refresh, notify, openInvoice }) {
 
         action={
           inventoryOpen ? (
-            <Button write onClick={()=>setInventoryPanel({type:"edit",row:null})}>
-              <Plus size={17}/> Add test or checkup
+            <Button
+              write
+              onClick={() => setInventoryPanel({ type: "edit", row: null })}
+            >
+              <Plus size={17} /> Add test or checkup
             </Button>
           ) : (
             <Button write onClick={() => setNewOrder(true)}>
@@ -1029,15 +1035,38 @@ export function Labs({ user, catalog, version, refresh, notify, openInvoice }) {
           )
         }
       />
-      {(canBill || inventoryAllowed) && <div className="tabs desk-tabs li-tabs" role="group" aria-label="Laboratory sections">
-        {[["orders","Lab orders"],...(inventoryAllowed?[["inventory","Lab inventory"]]:[]),...(canBill?[["billing","Billing history"]]:[])].map(([key,name])=>(
-          <button key={key} className={tab===key?"active":""} aria-pressed={tab===key} onClick={()=>changeLabTab(key)}>{name}</button>
-        ))}
-      </div>}
+      {(canBill || inventoryAllowed) && (
+        <div
+          className="tabs desk-tabs li-tabs"
+          role="group"
+          aria-label="Laboratory sections"
+        >
+          {[
+            ["orders", "Lab orders"],
+            ...(inventoryAllowed ? [["inventory", "Lab inventory"]] : []),
+            ...(canBill ? [["billing", "Billing history"]] : []),
+          ].map(([key, name]) => (
+            <button
+              key={key}
+              className={tab === key ? "active" : ""}
+              aria-pressed={tab === key}
+              onClick={() => changeLabTab(key)}
+            >
+              {name}
+            </button>
+          ))}
+        </div>
+      )}
       {inventoryOpen ? (
-        <LabInventory user={user} version={version} refresh={refresh} notify={notify}
-          view={inventoryPanel} show={setInventoryPanel}/>
-      ) : tab==="billing"&&canBill ? (
+        <LabInventory
+          user={user}
+          version={version}
+          refresh={refresh}
+          notify={notify}
+          view={inventoryPanel}
+          show={setInventoryPanel}
+        />
+      ) : tab === "billing" && canBill ? (
         <Sales
           user={user}
           version={version}
@@ -1504,12 +1533,22 @@ export function Inventory({ user, catalog, version, refresh, notify }) {
     .filter(
       (i) =>
         !stockFilter ||
-        (stockFilter === "low" && i.sellable_stock <= i.reorder_level) ||
+        (stockFilter === "low" && i.available_stock <= i.reorder_level) ||
         (stockFilter === "soon" && i.expiring_stock > 0) ||
         (stockFilter === "expired" && i.expired_stock > 0),
     );
   const batches = (data?.batches || []).filter(matchesSearch);
-  const movements = (data?.movements || []).filter(matchesSearch);
+  const [before, historyPage] = useState([]);
+  const ledger = useLoad(
+    tab === "Movement ledger"
+      ? "/inventory?ledger=1&before=" +
+          (before.at(-1) || "") +
+          "&term=" +
+          encodeURIComponent(q.trim().slice(0, 200))
+      : null,
+    version,
+  );
+  const movements = ledger.data?.rows || [];
   const resultCount = (
     tab === "Stock summary" ? items : tab === "Batches" ? batches : movements
   ).length;
@@ -1517,7 +1556,7 @@ export function Inventory({ user, catalog, version, refresh, notify }) {
     <>
       <PageHead
         title="Inventory"
-        description="Track available stock, batch expiry and every stock movement."
+        description="Available excludes expired and held packs. On hand includes every pack in the clinic."
         action={
           canUsePage(user, "purchases", "write") && (
             <Button write onClick={() => setReceive(true)}>
@@ -1538,7 +1577,7 @@ export function Inventory({ user, catalog, version, refresh, notify }) {
           title="Low stock items"
           value={
             data?.items.filter(
-              (i) => Number(i.sellable_stock) <= Number(i.reorder_level),
+              (i) => Number(i.available_stock) <= Number(i.reorder_level),
             ).length || 0
           }
           detail="At or below reorder threshold"
@@ -1556,7 +1595,10 @@ export function Inventory({ user, catalog, version, refresh, notify }) {
           <SearchBox
             compact
             value={q}
-            onChange={setQ}
+            onChange={(value) => {
+              setQ(value);
+              historyPage([]);
+            }}
             placeholder="SKU, barcode, HSN, batch or company"
           />
           {tab === "Stock summary" ? (
@@ -1571,7 +1613,23 @@ export function Inventory({ user, catalog, version, refresh, notify }) {
               <option value="expired">Expired</option>
             </select>
           ) : tab === "Movement ledger" ? (
-            <small>Latest 500 changes</small>
+            <div className="wp-actions">
+              <Button
+                variant="secondary small"
+                disabled={!before.length || ledger.loading}
+                onClick={() => historyPage(before.slice(0, -1))}
+              >
+                Newer
+              </Button>
+              <small>Page {before.length + 1}</small>
+              <Button
+                variant="secondary small"
+                disabled={!ledger.data?.more || ledger.loading}
+                onClick={() => historyPage([...before, movements.at(-1).id])}
+              >
+                Older
+              </Button>
+            </div>
           ) : null}
           {!loading && (
             <small className="search-result-count">
@@ -1584,7 +1642,10 @@ export function Inventory({ user, catalog, version, refresh, notify }) {
             <button
               className={tab === t ? "active" : ""}
               key={t}
-              onClick={() => setTab(t)}
+              onClick={() => {
+                setTab(t);
+                historyPage([]);
+              }}
             >
               {t}
             </button>
@@ -1620,16 +1681,16 @@ export function Inventory({ user, catalog, version, refresh, notify }) {
                 ),
               },
               {
-                title: "Sellable",
+                title: "Available",
                 render: (i) => (
                   <strong
                     className={
-                      Number(i.sellable_stock) <= Number(i.reorder_level)
+                      Number(i.available_stock) <= Number(i.reorder_level)
                         ? "text-warning"
                         : ""
                     }
                   >
-                    {i.sellable_stock}
+                    {i.available_stock}
                   </strong>
                 ),
               },
@@ -1642,6 +1703,8 @@ export function Inventory({ user, catalog, version, refresh, notify }) {
                   </>
                 ),
               },
+              { title: "Held", key: "reserved_stock" },
+              { title: "On hand", key: "total_stock" },
               { title: "Expiring", key: "expiring_stock" },
               { title: "Expired", key: "expired_stock" },
               { title: "Reorder at", key: "reorder_level" },
@@ -1698,7 +1761,8 @@ export function Inventory({ user, catalog, version, refresh, notify }) {
               {
                 title: "",
                 render: (b) =>
-                  ["owner", "inventory"].includes(user.role) && (
+                  Number(b.quantity) > 0 &&
+                  ["owner", "inventory", "pharmacy"].includes(user.role) && (
                     <Button write variant="text" onClick={() => setAdjust(b)}>
                       Adjust
                     </Button>
@@ -1706,11 +1770,23 @@ export function Inventory({ user, catalog, version, refresh, notify }) {
               },
             ]}
           />
+        ) : ledger.loading ? (
+          <Loading />
+        ) : ledger.error ? (
+          <ErrorBox error={ledger.error} />
         ) : (
           <Table
             rows={movements}
             columns={[
-              { title: "Date", render: (m) => dateOnly(m.created_at) },
+              {
+                title: "Date & time",
+                render: (m) => (
+                  <>
+                    {dateOnly(m.created_at)}
+                    <small>{time(m.created_at)}</small>
+                  </>
+                ),
+              },
               {
                 title: "Item / batch",
                 render: (m) => (
@@ -1718,7 +1794,9 @@ export function Inventory({ user, catalog, version, refresh, notify }) {
                     <CatalogThumbnail src={m.image_url} name={m.name} />
                     <div>
                       <strong>{m.name}</strong>
-                      <small>{m.batch_no}</small>
+                      <small>
+                        {m.sku} · {m.batch_no}
+                      </small>
                     </div>
                   </div>
                 ),
